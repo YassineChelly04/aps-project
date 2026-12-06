@@ -1,20 +1,30 @@
-# -*- coding: utf-8 -*-
 """Q1 et Q2 du protocole : les 6 methodes du module 1 sur 3 tailles Tunisie (GAP et SSCFLP) et
 6 instances OR-Library (SSCFLP). Usage : python experimentation/exp_module1.py"""
 from __future__ import annotations
 
+import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
-
-from commun import GRAINES, NB_PROCESSUS, RESULTATS, ecrire_csv, fr, sauver_machine, table_md
+from commun import (
+    GRAINES,
+    NB_PROCESSUS,
+    RESULTATS,
+    ecrire_csv,
+    fr,
+    lire_csv,
+    sauver_machine,
+    table_md,
+)
 
 METHODES = {"cs": "① Cut-and-solve", "bp": "② Branch-and-price", "h1": "③ Matheuristique LNS",
             "h2": "④ Kernel Search", "m1": "⑤ Recuit · pénalité", "m2": "⑥ Recuit · réparation"}
 STOCHASTIQUES = ("h1", "m1", "m2")
 TN = {"S": 30, "M": 60, "L": 120}
 CAP = {"cap71": 60, "cap74": 60, "cap101": 60, "cap104": 60, "cap131": 120, "cap134": 120}
+COMBOS = ([(f"TN-{t}", mo, lim) for t, lim in TN.items() for mo in ("gap", "sscflp")]
+          + [(c, "sscflp", lim) for c, lim in CAP.items()])   # (instance, modele, limite en s)
 
 
 def charger(nom, modele):
@@ -55,19 +65,17 @@ def tache(args):
 
 def main():
     sauver_machine()
-    combos = [(f"TN-{t}", mo, lim) for t, lim in TN.items() for mo in ("gap", "sscflp")]
-    combos += [(c, "sscflp", lim) for c, lim in CAP.items()]
     taches = []
-    for nom, mo, lim in combos:  # exactes d'abord (les plus longues)
+    for nom, mo, lim in COMBOS:  # exactes d'abord (les plus longues)
         taches += [(nom, mo, k, 0, lim) for k in ("cs", "bp")]
-    for nom, mo, lim in combos:
+    for nom, mo, lim in COMBOS:
         taches += [(nom, mo, k, g, lim) for k in ("h1", "h2", "m1", "m2") for g in (GRAINES if k in STOCHASTIQUES else [0])]
     t0 = time.time()
     with ProcessPoolExecutor(NB_PROCESSUS) as ex:
         lignes = list(ex.map(tache, taches))
     print(f"{len(lignes)} executions en {time.time() - t0:.0f} s", flush=True)
     ecrire_csv(RESULTATS / "module1_runs.csv", lignes)
-    rediger(lignes, combos)
+    rediger(lignes, COMBOS)
 
 
 def rediger(lignes, combos):
@@ -155,7 +163,6 @@ def figures(lignes, combos):
 
 def depuis_csv():
     """Regenere la synthese et les figures a partir de resultats/module1_runs.csv (sans recalcul)."""
-    from commun import lire_csv
     lignes = lire_csv(RESULTATS / "module1_runs.csv")
     for l in lignes:
         for k in ("m", "n", "graine", "limite_s"):
@@ -164,11 +171,8 @@ def depuis_csv():
             l[k] = float(l[k])
         for k in ("realisable", "optimal_prouve"):
             l[k] = l[k] == "True"
-    combos = [(f"TN-{t}", mo, lim) for t, lim in TN.items() for mo in ("gap", "sscflp")]
-    combos += [(c, "sscflp", lim) for c, lim in CAP.items()]
-    rediger(lignes, combos)
+    rediger(lignes, COMBOS)
 
 
 if __name__ == "__main__":
-    import sys
     depuis_csv() if "--rediger" in sys.argv else main()

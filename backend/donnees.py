@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Chargement et validation des instances « Tunisie » (instance.json + matrices.npz)."""
 from __future__ import annotations
 
@@ -10,7 +9,7 @@ import numpy as np
 
 RACINE = Path(__file__).resolve().parent.parent
 DOSSIER_INSTANCES = RACINE / "donnees_tunisie" / "instances"
-KPAL = 0.12324  # TND par palette et par km (aller-retour : 2 * KPAL), cf. maquette
+KPAL = 0.12324  # TND par palette et par km (aller-retour : 2 * KPAL)
 CLES_REQUISES = ("meta", "entrepots", "magasins", "cout_affectation")
 MESSAGE_FORMAT = "Ce fichier n'a pas le format instance.json attendu."
 EXEMPLES = {"S": "Petit · 3 × 20", "M": "Moyen · 5 × 50", "L": "Grand · 10 × 200"}
@@ -87,7 +86,7 @@ def charger(brut: dict, npz: Path | None = None) -> DonneesInstance:
         with np.load(npz) as z:
             if "distance_km" in z and z["distance_km"].shape == C.shape:
                 dist = np.asarray(z["distance_km"], dtype=float)
-    if dist is None:  # meme reconstruction que la maquette : c = d (2 KPAL dist + manutention)
+    if dist is None:  # modele de cout inverse : c = d (2 KPAL dist + manutention)
         manut = np.array([float(e.get("cout_manutention_palette", 0.0)) for e in W])
         kpal = float(brut["meta"].get("kpal", KPAL))
         dist = np.maximum(0.0, (C / d[:, None] - manut[None, :]) / (2 * kpal))
@@ -110,9 +109,7 @@ def charger_fichier(chemin: Path) -> DonneesInstance:
 
 def trouver_npz(id_instance: str) -> Path | None:
     """Un instance.json depose dont l'id correspond a une instance du jeu : on reprend ses distances."""
-    for p in DOSSIER_INSTANCES.glob(f"*/{id_instance}/matrices.npz"):
-        return p
-    return None
+    return next(DOSSIER_INSTANCES.glob(f"*/{id_instance}/matrices.npz"), None)
 
 
 def liste_exemples() -> list:

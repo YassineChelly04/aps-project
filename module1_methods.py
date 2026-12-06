@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Projet APS - Module 1 : affectation des points de vente aux entrepots.
 
@@ -46,8 +45,6 @@ class Instance:
     s: np.ndarray  # (m,)   capacites
     f: np.ndarray  # (m,)   couts fixes (mettre 0 pour un GAP pur)
     name: str = "instance"
-    customers_xy: np.ndarray | None = None   # (n, 2) lat, lon (optionnel, pour la carte)
-    facilities_xy: np.ndarray | None = None  # (m, 2)
 
     def __post_init__(self):
         self.c = np.asarray(self.c, dtype=float)
@@ -104,7 +101,7 @@ def generate_instance(m: int, n: int, seed: int = 0, capacity_ratio: float = 1.3
     dist = 2 * 6371.0 * np.arcsin(np.sqrt(h))
     c = np.round(dist * unit_cost * d[None, :], 2)
     f = np.round(rng.uniform(*fixed_cost_factor, m) * c.mean() * n / m, 2)
-    return Instance(c, d, s, f, name=name or f"rand_{m}x{n}_s{seed}", customers_xy=cust, facilities_xy=fac)
+    return Instance(c, d, s, f, name=name or f"rand_{m}x{n}_s{seed}")
 
 
 # =============================================================================
@@ -249,21 +246,22 @@ def local_search(C, d, s, assign, f=None, allowed=None, max_rounds=100):
             i = int(np.argmin(delta))
             if delta[i] < -1e-9:
                 a[j] = i
-                load[i0] -= d[j]; load[i] += d[j]
-                cnt[i0] -= 1; cnt[i] += 1
+                load[i0] -= d[j]
+                load[i] += d[j]
+                cnt[i0] -= 1
+                cnt[i] += 1
                 improved = True
-        for j1 in range(n):  # echanger
+        for j1 in range(n):  # echanger j1 avec un magasin j2 > j1 (entrepot a[j2] != a1)
             a1 = a[j1]
-            a2 = a
-            mask = (a2 != a1) & (ar > j1)
+            mask = (a != a1) & (ar > j1)
             if not mask.any():
                 continue
-            feas = mask & (load[a1] - d[j1] + d <= s[a1] + TOL) & (load[a2] - d + d[j1] <= s[a2] + TOL)
+            feas = mask & (load[a1] - d[j1] + d <= s[a1] + TOL) & (load[a] - d + d[j1] <= s[a] + TOL)
             if allowed is not None:
-                feas &= allowed[a2, j1] & allowed[a1, ar]
+                feas &= allowed[a, j1] & allowed[a1, ar]
             if not feas.any():
                 continue
-            delta = C[a2, j1] + C[a1, ar] - C[a1, j1] - C[a2, ar]
+            delta = C[a, j1] + C[a1, ar] - C[a1, j1] - C[a, ar]
             delta = np.where(feas, delta, np.inf)
             j2 = int(np.argmin(delta))
             if delta[j2] < -1e-9:
@@ -380,8 +378,8 @@ def build_sscflp(inst: Instance, *, relax=False, relax_x=False, cuts=(), y_fixed
 
 def _warm_start(x, y, assign):
     """Donne la solution courante comme point de depart, si elle respecte les bornes du modele."""
-    used = set(int(i) for i in assign)
-    if any((i, int(assign[j])) not in x for j, i in enumerate(assign)):
+    used = {int(i) for i in assign}
+    if any((i, int(i)) not in x for j, i in enumerate(assign)):
         return False
     if any((v.upBound is not None and (i in used) > v.upBound) or (v.lowBound or 0) > (i in used)
            for i, v in y.items()):
@@ -422,7 +420,7 @@ def separate_lifted_cover(w, cap, v):
     w = np.asarray(w, dtype=np.int64)
     v = np.clip(np.asarray(v, dtype=float), 0.0, 1.0)
     W = int(w.sum())
-    if W <= cap:
+    if cap >= W:
         return None
     _, keep_out = knapsack_max(1.0 - v + 1e-9, w, W - cap - 1)  # objets HORS couverture
     inC = np.ones(w.size, bool)
@@ -554,7 +552,7 @@ def gadegaard2018_cut_and_solve(inst: Instance, time_limit=120, max_cut_rounds=3
             while time.time() < h_deadline:
                 prob, x, y = build_sscflp(inst, cuts=cuts, name=f"LB_{level}")
                 if level == "y":
-                    used = set(int(i) for i in inc)
+                    used = {int(i) for i in inc}
                     prob += (pulp.lpSum(1 - y[i] for i in range(m) if i in used)
                              + pulp.lpSum(y[i] for i in range(m) if i not in used)) <= k, "local_branching"
                 else:
@@ -596,7 +594,7 @@ def gadegaard2018_cut_and_solve(inst: Instance, time_limit=120, max_cut_rounds=3
             ydp = np.array([y[i].varValue or 0.0 for i in range(m)])
         else:  # DP non resolu : borne LP du probleme dense, Omega tire de la meilleure solution
             exact = False
-            lp, xl, yl = build_sscflp(inst, relax=True, cuts=cuts + piercing, name="DP_LP")
+            lp, _xl, yl = build_sscflp(inst, relax=True, cuts=cuts + piercing, name="DP_LP")
             solve_mip(lp, max(1, deadline - time.time()))
             zdp = pulp.value(lp.objective)
             ydp = (np.array([y[i].varValue or 0.0 for i in range(m)]) if has
@@ -674,7 +672,7 @@ def ryu_park2021_branch_and_price(inst: Instance, gamma=0, deviations=None, time
         elif G[i] >= n:
             thetas.append([0])
         else:
-            thetas.append(sorted(set(int(t) for t in b_desc[G[i] - 1:]) | {0}, reverse=True))
+            thetas.append(sorted({int(t) for t in b_desc[G[i] - 1:]} | {0}, reverse=True))
 
     def robust_ok(i, mask):
         dev = np.sort(b[mask])[::-1][: max(G[i], 0)].sum()
@@ -719,6 +717,7 @@ def ryu_park2021_branch_and_price(inst: Instance, gamma=0, deviations=None, time
     ub, inc = math.inf, None
     s_safe = inst.s - np.array([b_desc[: max(G[i], 0)].sum() for i in range(m)])
     g0 = greedy_sscflp(inst, capacities=s_safe) if (s_safe >= inst.d.max()).any() else None
+
     def improve(a):
         """Descente deplacer/echanger qui reste robuste : un entrepot ne recoit un magasin que si
         sa charge reste <= s_i - (somme des Gamma_i plus grands ecarts), borne prudente."""
@@ -758,7 +757,7 @@ def ryu_park2021_branch_and_price(inst: Instance, gamma=0, deviations=None, time
         b_ub = np.concatenate([-np.ones(n), np.ones(len(ub_fac))])
         kw = {}
         if eq_fac:
-            kw = dict(A_eq=fac_rows(eq_fac), b_eq=np.ones(len(eq_fac)))
+            kw = {"A_eq": fac_rows(eq_fac), "b_eq": np.ones(len(eq_fac))}
         res = linprog(cost, A_ub=A_ub, b_ub=b_ub, bounds=(0, None), method="highs", **kw)
         if res.status != 0:
             return None
@@ -782,7 +781,7 @@ def ryu_park2021_branch_and_price(inst: Instance, gamma=0, deviations=None, time
                 best[better] = inst.c[i, better]
         return a
 
-    stats = dict(nodes=0, columns_generated=0, root_lp=None, root_lagrangean=None)
+    stats = {"nodes": 0, "columns_generated": 0, "root_lp": None, "root_lagrangean": None}
     # Demarrage lagrangien (ajout pratique) : la borne du maitre est le dual lagrangien des
     # contraintes de couverture, dont le sous-probleme est EXACTEMENT le pricing. Quelques
     # iterations de sous-gradient remplissent le pool de bonnes colonnes et donnent un centre
@@ -800,7 +799,7 @@ def ryu_park2021_branch_and_price(inst: Instance, gamma=0, deviations=None, time
             if inst.f[i] - val < 0:
                 L += inst.f[i] - val
                 cover[list(R)] += 1
-        if L > root_bound + 1e-9:
+        if root_bound + 1e-9 < L:
             root_bound, root_stab, stall = L, lam.copy(), 0
         else:
             stall += 1
@@ -899,7 +898,7 @@ def ryu_park2021_branch_and_price(inst: Instance, gamma=0, deviations=None, time
             for j in range(n):
                 prob += pulp.lpSum(zv[k] for k in np.flatnonzero(CM[:, j])) >= 1
             for i in range(m):
-                prob += pulp.lpSum(zv[k] for k in np.flatnonzero(CI == i)) <= 1
+                prob += pulp.lpSum(zv[k] for k in np.flatnonzero(i == CI)) <= 1
             has, _, _ = solve_mip(prob, min(max(1, rmp_heuristic_frac * time_limit), max(1, deadline - time.time())))
             if has:
                 zz = np.array([v.varValue or 0 for v in zv])
@@ -929,7 +928,8 @@ def ryu_park2021_branch_and_price(inst: Instance, gamma=0, deviations=None, time
         S1, acc = [], 0.0
         for i in pos:
             if not S1 or acc + xv[i, j] <= 0.5 + 1e-9:
-                S1.append(int(i)); acc += xv[i, j]
+                S1.append(int(i))
+                acc += xv[i, j]
         if len(S1) == len(pos):
             S1.pop()
         f1, f2 = forbid.copy(), forbid.copy()
@@ -956,12 +956,9 @@ def ryu_park2021_branch_and_price(inst: Instance, gamma=0, deviations=None, time
 # =============================================================================
 # Execution groupee
 # =============================================================================
-def run_all(inst: Instance, time_limit=60, seed=0, verbose=False):
-    runs = [
-        lambda: gadegaard2018_cut_and_solve(inst, time_limit=time_limit, verbose=verbose),
-        lambda: ryu_park2021_branch_and_price(inst, time_limit=time_limit, verbose=verbose),
-    ]
-    return [r() for r in runs]
+def run_all(inst: Instance, time_limit=60, verbose=False):
+    return [gadegaard2018_cut_and_solve(inst, time_limit=time_limit, verbose=verbose),
+            ryu_park2021_branch_and_price(inst, time_limit=time_limit, verbose=verbose)]
 
 
 if __name__ == "__main__":

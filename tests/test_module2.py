@@ -1,7 +1,5 @@
-# -*- coding: utf-8 -*-
 """Tests du module 2 (TSP bi-objectif) et du lien entre les modules (cahier des charges §4 et §5)."""
 import itertools
-import json
 import time
 
 import numpy as np
@@ -9,7 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import module2_tournees as m2
-from backend import donnees, tournees as tr
+from backend import donnees
+from backend import tournees as tr
 from backend.app import app
 
 ID_M = "TN-M-g1-r135"

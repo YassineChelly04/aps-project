@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Module 2 cote serveur : lecture du fichier d'echange, sous-problemes par entrepot, cache,
 indicateurs des fronts, plan final, export et retour vers le module 1 (cahier des charges §4.4 et §5).
 
@@ -14,15 +13,15 @@ import hashlib
 import io
 import json
 import math
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
-from .donnees import DOSSIER_INSTANCES, RACINE
+from .donnees import DOSSIER_INSTANCES, KPAL, RACINE
 
-import sys
 if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
 import module2_tournees as m2  # noqa: E402
@@ -40,19 +39,17 @@ CAPACITE_VEHICULE = 33            # palettes par semi-remorque (retour vers le m
 METHODES_M2 = {
     "ws": {"num": "1", "nom": "Somme pondérée", "famille": "Heuristique",
            "principe": "Plus proche voisin + 2-opt + Or-opt sur λ·distance + (1−λ)·temps, λ de 0 à 1 (21 valeurs)",
-           "ref": "Lin & Kernighan (1973) ; Or (1976)", "stochastique": False, "couleur": "#D9822B", "forme": "carre"},
+           "ref": "Lin & Kernighan (1973) ; Or (1976)", "stochastique": False},
     "nsga": {"num": "2", "nom": "NSGA-II", "famille": "Évolutionnaire à base de Pareto",
              "principe": "Permutation, population 100, croisement OX, mutation inversion / échange (p = 0,6), tri par non-dominance",
-             "ref": "Deb et al. (2002)", "stochastique": True, "couleur": "#1E8A6E", "forme": "triangle"},
+             "ref": "Deb et al. (2002)", "stochastique": True},
     "pls": {"num": "3", "nom": "2PPLS", "famille": "Recherche locale de Pareto",
             "principe": "Phase 1 dichotomique (points supportés), phase 2 recherche locale de Pareto en 2-opt",
-            "ref": "Lust & Teghem (2010)", "stochastique": True, "couleur": "#B8336A", "forme": "losange"},
+            "ref": "Lust & Teghem (2010)", "stochastique": True},
     "eps": {"num": "4", "nom": "ε-contrainte exacte", "famille": "Exacte (solveur HiGHS)",
             "principe": "min distance s.c. temps ≤ ε, lexicographique ; coupes de sous-tours ; front complet si le temps le permet",
-            "ref": "Haimes et al. (1971) ; Dantzig, Fulkerson & Johnson (1954)", "stochastique": False,
-            "couleur": "#2443C4", "forme": "rond"},
+            "ref": "Haimes et al. (1971) ; Dantzig, Fulkerson & Johnson (1954)", "stochastique": False},
 }
-PHASES_M2 = "Matrices distance / temps"
 
 
 class ScenarioInvalide(ValueError):
@@ -73,9 +70,13 @@ def valider_scenario(sc: dict) -> dict:
         assert isinstance(sc, dict) and sc.get("scenario")
         ids_e = {e["id"] for e in sc["entrepots"]}
         for e in sc["entrepots"]:
-            float(e["lat"]); float(e["lon"]); float(e["capacite"])
+            float(e["lat"])
+            float(e["lon"])
+            float(e["capacite"])
         for s in sc["magasins"]:
-            float(s["lat"]); float(s["lon"]); float(s["demande"])
+            float(s["lat"])
+            float(s["lon"])
+            float(s["demande"])
             assert s["entrepot"] in ids_e
         assert sc["magasins"]
     except (AssertionError, KeyError, TypeError, ValueError):
@@ -202,7 +203,7 @@ def resoudre_sp(sp, methode, limite, graine, arret=None, rapport=None, D=None, T
     ids = [sp["entrepot"]["id"]] + [s["id"] for s in sp["magasins"]]
     sols = [{"sequence": [ids[k] for k in s["tour"][1:]], "distance_km": float(s["f1"]), "temps_min": float(s["f2"])}
             for s in r["solutions"]]
-    stats = {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in r["stats"].items()
+    stats = {k: (float(v) if isinstance(v, np.floating) else v) for k, v in r["stats"].items()
              if not isinstance(v, (list, np.ndarray))}
     return {"solutions": sols, "stats": stats, "temps_s": temps,
             "arrete": bool(arret is not None and arret.is_set())}
@@ -244,13 +245,13 @@ def calculer(sc, methodes, limite, graine, arret=None, progression=None):
             else:
                 if D is None:
                     D, T = matrices_sp(sp)
+                phase = f"{eid} · {METHODES_M2[k]['nom']}"
                 if progression:
-                    progression(f"{eid} · {METHODES_M2[k]['nom']}", fait / total)
-                base = fait
+                    progression(phase, fait / total)
 
-                def rapport(fr, base=base):
+                def rapport(fr, phase=phase, base=fait):
                     if progression:
-                        progression(f"{eid} · {METHODES_M2[k]['nom']}", (base + fr) / total)
+                        progression(phase, (base + fr) / total)
                 r = resoudre_sp(sp, k, limite, graine, arret, rapport, D, T)
                 if not r["arrete"]:
                     cache_ecrire(cle, r)
@@ -319,7 +320,7 @@ def construire_plan(sc: dict, choix: dict) -> dict:
     """choix : {id_entrepot: {"methode": cle, "sequence": [id_magasin, ...]}}.
     Les indicateurs sont RECALCULES ici a partir des matrices (on ne fait pas confiance au client)."""
     lignes, arrets = [], []
-    kpal = float(sc.get("kpal", 0.12324))
+    kpal = float(sc.get("kpal", KPAL))
     cout_km = CAPACITE_VEHICULE * kpal
     for sp in sous_problemes(sc):
         eid = sp["entrepot"]["id"]
@@ -350,22 +351,21 @@ def construire_plan(sc: dict, choix: dict) -> dict:
                        "service_min": service, "temps_total_min": f2 + service, "sequence": seq,
                        "transport_m1": transp_m1, "rotations": rotations, "cout_tournees": cout_tournees,
                        "ratio_retour": (cout_tournees / transp_m1) if transp_m1 else None})
-        prec = sp["entrepot"]
         cumul_d = cumul_t = 0.0
         pts = [sp["entrepot"]] + [par_id[x] for x in seq] + [sp["entrepot"]]
         for r in range(1, len(pts)):
-            a_, b_ = tour[r - 1], tour[r] if r < len(tour) else 0
-            cumul_d += float(D[a_, b_]); cumul_t += float(T[a_, b_])
+            a_, b_ = tour[r - 1], (tour[r] if r < len(tour) else 0)
+            cumul_d += float(D[a_, b_])
+            cumul_t += float(T[a_, b_])
             arrets.append({"scenario": sc["scenario"], "entrepot": eid, "rang": r, "arret": pts[r]["id"],
                            "lat": pts[r]["lat"], "lon": pts[r]["lon"],
                            "demande": float(pts[r].get("demande", 0)) if r < len(pts) - 1 else 0.0,
                            "distance_cumulee_km": round(cumul_d, 3), "conduite_cumulee_min": round(cumul_t, 2)})
-            prec = pts[r]
     tot = {k: sum(l[k] for l in lignes) for k in ("arrets", "demande", "distance_km", "conduite_min", "service_min",
                                                   "temps_total_min", "cout_tournees")}
     tm1 = [l["transport_m1"] for l in lignes if l["transport_m1"] is not None]
     tot["transport_m1"] = sum(tm1) if len(tm1) == len(lignes) else None
-    plan = {"scenario": sc["scenario"], "instance": sc.get("instance", ""), "modele": sc.get("modele", ""),
+    return {"scenario": sc["scenario"], "instance": sc.get("instance", ""), "modele": sc.get("modele", ""),
             "methode_m1": sc.get("methode", ""), "cout_m1": sc.get("cout_total"),
             "ajustements": len(sc.get("ajustements", [])), "n_tournees": len(lignes),
             "date": datetime.now().isoformat(timespec="seconds"), "parametres": {
@@ -374,7 +374,6 @@ def construire_plan(sc: dict, choix: dict) -> dict:
                 "congestion": list(m2.CONGESTION), "service_min": m2.SERVICE_MIN,
                 "capacite_vehicule": CAPACITE_VEHICULE, "cout_km": cout_km},
             "tournees": lignes, "totaux": tot, "arrets": arrets}
-    return plan
 
 
 def enregistrer_plan(plan: dict) -> Path:
@@ -427,9 +426,12 @@ def export_xlsx(plan: dict) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Synthèse"
-    ws.append(["Scénario", plan["scenario"]]); ws.append(["Instance", plan["instance"]])
-    ws.append(["Modèle (module 1)", plan["modele"]]); ws.append(["Méthode (module 1)", plan["methode_m1"]])
-    ws.append(["Coût d'affectation (TND / semaine)", plan["cout_m1"]]); ws.append([])
+    ws.append(["Scénario", plan["scenario"]])
+    ws.append(["Instance", plan["instance"]])
+    ws.append(["Modèle (module 1)", plan["modele"]])
+    ws.append(["Méthode (module 1)", plan["methode_m1"]])
+    ws.append(["Coût d'affectation (TND / semaine)", plan["cout_m1"]])
+    ws.append([])
     entete = ["Entrepôt", "Nom", "Méthode M2", "Arrêts", "Demande (pal.)", "Distance (km)", "Conduite (min)",
               "Service (min)", "Temps total (min)"]
     ws.append(entete)
@@ -464,9 +466,9 @@ def export_xlsx(plan: dict) -> bytes:
 
 # ----------------------------------------------------------------------------- retour vers le module 1 (bonus)
 def trouver_instance(ident: str) -> Path | None:
-    for p in list(DOSSIER_INSTANCES.glob(f"*/{ident}/instance.json")) + list(DOSSIER_CORRIGEES.glob(f"{ident}/instance.json")):
-        return p
-    return None
+    """instance.json du jeu Tunisie ou d'une instance corrigee par le retour du module 2."""
+    candidats = [*DOSSIER_INSTANCES.glob(f"*/{ident}/instance.json"), *DOSSIER_CORRIGEES.glob(f"{ident}/instance.json")]
+    return candidats[0] if candidats else None
 
 
 def instance_corrigee(plan: dict) -> tuple[str, Path]:
@@ -481,7 +483,7 @@ def instance_corrigee(plan: dict) -> tuple[str, Path]:
         dist = np.asarray(z["distance_km"], float)
     d = np.array([float(s["demande"]) for s in brut["magasins"]])
     manut = np.array([float(e.get("cout_manutention_palette", 0.0)) for e in brut["entrepots"]])
-    kpal = float(brut["meta"].get("kpal", 0.12324))
+    kpal = float(brut["meta"].get("kpal", KPAL))
     facteurs = {l["entrepot"]: float(np.clip(l["ratio_retour"], 0.5, 3.0)) for l in plan["tournees"] if l["ratio_retour"]}
     k = np.array([facteurs.get(e["id"], 1.0) for e in brut["entrepots"]])
     C = np.round(d[:, None] * (2 * kpal * dist * k[None, :] + manut[None, :]), 2)

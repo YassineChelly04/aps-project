@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Classeur Excel d'echange entre les deux modules (cahier des charges §5).
 
 Le module 1 ecrit le fichier d'echange JSON (sorties/affectation_validee_<scenario>.json). Ce module
@@ -16,6 +15,7 @@ import json
 from datetime import datetime
 
 from . import tournees as tr
+from .donnees import KPAL
 
 F_LISEZ, F_AFF, F_ENT, F_COUT, F_DIST, F_SCN = "Lisez-moi", "Affectation", "Entrepôts", "Coûts", "Distances", "Scénario"
 COLS_AFF = ["id_pdv", "ville", "latitude", "longitude", "demande", "entrepot", "distance_km", "cout_affectation"]
@@ -113,7 +113,7 @@ def export_classeur(sc: dict) -> bytes:
         ws0.cell(r, 2).alignment = Alignment(wrap_text=True, vertical="top")
     ws0.column_dimensions["A"].width, ws0.column_dimensions["B"].width = 28, 90
 
-    # Coûts et Distances d'abord (référencées par les formules)
+    # Affectation et Entrepôts portent des formules qui renvoient aux feuilles Coûts et Distances
     ws_aff = feuille(F_AFF, fl[F_AFF])
     ws_ent = feuille(F_ENT, fl[F_ENT])
     ws_c = feuille(F_COUT, fl[F_COUT])
@@ -126,12 +126,17 @@ def export_classeur(sc: dict) -> bytes:
     derniere_col = get_column_letter(m + 1)
     plage_c = f"'{F_COUT}'!$B$2:${derniere_col}${n + 1}"
     plage_d = f"'{F_DIST}'!$B$2:${derniere_col}${n + 1}"
+
+    def recherche(nom, plage, r):
+        """Valeur de la matrice de la feuille `nom` pour le magasin de la ligne r et l'entrepôt de la colonne F."""
+        lig = f"MATCH($A{r},'{nom}'!$A$2:$A${n + 1},0)"
+        col = f"MATCH($F{r},'{nom}'!$B$1:${derniere_col}$1,0)"
+        return f"=INDEX({plage},{lig},{col})"
+
     for r in range(2, n + 2):
         ws_aff.cell(r, 6).fill = fond_jaune
-        lig = f"MATCH($A{r},'{F_COUT}'!$A$2:$A${n + 1},0)"
-        col = f"MATCH($F{r},'{F_COUT}'!$B$1:${derniere_col}$1,0)"
-        ws_aff.cell(r, 7, f"=INDEX({plage_d},MATCH($A{r},'{F_DIST}'!$A$2:$A${n + 1},0),MATCH($F{r},'{F_DIST}'!$B$1:${derniere_col}$1,0))")
-        ws_aff.cell(r, 8, f"=INDEX({plage_c},{lig},{col})")
+        ws_aff.cell(r, 7, recherche(F_DIST, plage_d, r))
+        ws_aff.cell(r, 8, recherche(F_COUT, plage_c, r))
         ws_aff.cell(r, 7).number_format = "0.0"
         ws_aff.cell(r, 8).number_format = "#,##0.00"
     dv = DataValidation(type="list", formula1='"' + ",".join(e["id"] for e in sc["entrepots"]) + '"', allow_blank=False,
@@ -239,7 +244,7 @@ def lire_classeur(contenu: bytes) -> dict:
           "date": str(meta.get("date") or ""), "parent": meta.get("parent") or None, "ajustements": [],
           "unite_cout": str(meta.get("unite_cout") or "TND / semaine"),
           "unite_demande": str(meta.get("unite_demande") or "palettes / semaine"),
-          "kpal": float(meta.get("kpal") or 0.12324), "entrepots": ents, "magasins": mags}
+          "kpal": float(meta.get("kpal") or KPAL), "entrepots": ents, "magasins": mags}
     tr.valider_scenario(sc)
     ch = tr.charges(sc)
     trop = [f"{e['id']} ({ch[e['id']]:.0f} > {e['capacite']:.0f})" for e in ents if ch[e["id"]] > e["capacite"] + 1e-9]
@@ -261,7 +266,6 @@ def importer(contenu: bytes) -> tuple[dict, dict]:
     except FileNotFoundError:
         orig = None
     if orig is None:
-        tr.chemin_scenario(sc["scenario"])
         tr.ecrire_scenario(sc)
         return sc, {"nouveau": True, "deplaces": [], "entrepots_touches": [], "origine": None}
     avant = {s["id"]: s["entrepot"] for s in orig["magasins"]}
@@ -290,6 +294,5 @@ def importer_json(contenu: bytes) -> tuple[dict, dict]:
         sc = tr.valider_scenario(json.loads(contenu))
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise ClasseurInvalide("Ce fichier n'a pas le format du fichier d'échange du module 1.") from None
-    tr.chemin_scenario(sc["scenario"])
     tr.ecrire_scenario(sc)
     return sc, {"nouveau": True, "deplaces": [], "entrepots_touches": [], "origine": None}

@@ -1,5 +1,5 @@
 // Station 05 · Plan de distribution final : indicateurs consolidés (module 1 + module 2), carte du réseau, export.
-import { S, $, api, changer, nf, pct, hm, esc, essayer, carte, couleur, iconeEntrepot, css, plural } from '../core.js';
+import { S, $, api, changer, nf, hm, esc, essayer, carte, couleur, iconeEntrepot, css, plural } from '../core.js';
 import { iconeMethode } from './tournees.js';
 
 let el, ctx, map;

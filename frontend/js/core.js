@@ -9,7 +9,9 @@ export const S = {
   aff: null,           // affectation de travail {magasin: entrepot}
   base: null,          // affectation de la méthode retenue (avant modifications)
   ind: null,           // indicateurs de l'affectation de travail
+  valide: false,       // l'affectation de travail a été validée (fichier d'échange écrit)
   scenario: null,      // dernier scénario validé ou importé
+  feuilles: null,      // contenu du classeur d'échange du scénario (station 03)
   m2: { methodes: {}, service: 15, sc: null, choisies: ['ws', 'nsga', 'pls', 'eps'], limite: 20, graine: 0,
         job: null, res: null, sel: {}, cur: null, poids: 0.5 },
   plan: null, plans: [],
@@ -60,8 +62,8 @@ export const css = (v) => getComputedStyle(document.documentElement).getProperty
 export const couleur = (i) => css(`--e${(i % 10) + 1}`);
 export const MODELES = { gap: 'Affectation (GAP)', sscflp: 'Localisation–affectation (SSCFLP)' };
 export const etatCapacite = (u) => u > 1 + 1e-9 ? ['Dépassé', 's-dep', '--dep'] : u >= 0.85 ? ['Tendu', 's-tendu', '--tendu'] : ['Disponible', 's-ok', '--ok'];
-export const reduit = matchMedia('(prefers-reduced-motion: reduce)');
-export const NS = 'http://www.w3.org/2000/svg';
+const reduit = matchMedia('(prefers-reduced-motion: reduce)');
+const NS = 'http://www.w3.org/2000/svg';
 export function sv(tag, attrs, parent) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);

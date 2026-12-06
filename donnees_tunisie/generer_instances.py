@@ -1,14 +1,12 @@
-# -*- coding: utf-8 -*-
 """
 Generateur d'instances « Tunisie » de remplacement (format instance.json + matrices.npz).
 
 ATTENTION : jeu de substitution. Le jeu officiel (donnees_tunisie/ fourni avec
 rapport_donnees.pdf) n'etait pas dans le depot ; ce script produit des instances au MEME
-format (celui que lit la maquette du tableau de bord) pour que le tableau de bord et les
-tests tournent. Si le jeu officiel est copie dans donnees_tunisie/instances/, il remplace
-simplement ces fichiers.
+format (celui que lit le backend) pour que l'application et les tests tournent. Si le jeu
+officiel est copie dans donnees_tunisie/instances/, il remplace simplement ces fichiers.
 
-Modele de cout (identique a la maquette) :
+Modele de cout :
     cout_affectation[i][j] = demande_i * (2 * KPAL * distance_ij + manutention_j)
     KPAL = cout de transport d'une palette sur 1 km (TND), aller-retour.
 Les solutions de reference (GAP et SSCFLP) sont calculees par HiGHS (scipy.optimize.milp).
@@ -18,7 +16,6 @@ Usage : python donnees_tunisie/generer_instances.py
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import numpy as np
@@ -84,21 +81,35 @@ def resoudre_reference(C, d, s, f, sscflp, time_limit=300):
     lb, ub = [], []
     r = 0
     for i in range(n):  # chaque magasin servi une fois
-        rows += [r] * m; cols += list(range(i * m, i * m + m)); vals += [1.0] * m
-        lb.append(1); ub.append(1); r += 1
+        rows += [r] * m
+        cols += list(range(i * m, i * m + m))
+        vals += [1.0] * m
+        lb.append(1)
+        ub.append(1)
+        r += 1
     for j in range(m):  # capacite
-        rows += [r] * n; cols += [i * m + j for i in range(n)]; vals += list(d.astype(float))
+        rows += [r] * n
+        cols += [i * m + j for i in range(n)]
+        vals += list(d.astype(float))
         if sscflp:
-            rows.append(r); cols.append(nx + j); vals.append(-float(s[j]))
-            lb.append(-np.inf); ub.append(0)
+            rows.append(r)
+            cols.append(nx + j)
+            vals.append(-float(s[j]))
+            lb.append(-np.inf)
+            ub.append(0)
         else:
-            lb.append(-np.inf); ub.append(float(s[j]))
+            lb.append(-np.inf)
+            ub.append(float(s[j]))
         r += 1
     if sscflp:  # x_ij <= y_j
         for i in range(n):
             for j in range(m):
-                rows += [r, r]; cols += [i * m + j, nx + j]; vals += [1.0, -1.0]
-                lb.append(-np.inf); ub.append(0); r += 1
+                rows += [r, r]
+                cols += [i * m + j, nx + j]
+                vals += [1.0, -1.0]
+                lb.append(-np.inf)
+                ub.append(0)
+                r += 1
     A = sparse.csr_matrix((vals, (rows, cols)), shape=(r, nv))
     res = milp(cost, constraints=LinearConstraint(A, lb, ub), integrality=np.ones(nv),
                bounds=Bounds(0, 1), options={"time_limit": time_limit, "mip_rel_gap": 0})
@@ -114,7 +125,8 @@ def generer(taille: str, graine: int = 1, rho: float = 1.35):
     region, govs = REGIONS[taille]
     rng = np.random.default_rng(1000 * graine + "SML".index(taille))
     villes = [v for v in VILLES if govs is None or v[1] in govs]
-    p = np.array([v[4] for v in villes], float); p /= p.sum()
+    p = np.array([v[4] for v in villes], float)
+    p /= p.sum()
 
     # Entrepots : les m premieres zones situees dans la region
     zones = [z for z in ZONES if govs is None or z[0].split("(")[-1].rstrip(")") in govs][:m]
@@ -143,8 +155,10 @@ def generer(taille: str, graine: int = 1, rho: float = 1.35):
             "cout_manutention_palette": float(round(rng.uniform(2.8, 4.6), 2)),
         })
 
-    slat = np.array([x["lat"] for x in magasins])[:, None]; slon = np.array([x["lon"] for x in magasins])[:, None]
-    wlat = np.array([e["lat"] for e in entrepots])[None, :]; wlon = np.array([e["lon"] for e in entrepots])[None, :]
+    slat = np.array([x["lat"] for x in magasins])[:, None]
+    slon = np.array([x["lon"] for x in magasins])[:, None]
+    wlat = np.array([e["lat"] for e in entrepots])[None, :]
+    wlon = np.array([e["lon"] for e in entrepots])[None, :]
     dist = np.round(FACTEUR_ROUTE * haversine(slat, slon, wlat, wlon), 2)
     manut = np.array([e["cout_manutention_palette"] for e in entrepots])[None, :]
     C = np.round(d[:, None] * (2 * KPAL * dist + manut), 2)

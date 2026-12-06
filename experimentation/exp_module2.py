@@ -1,15 +1,23 @@
-# -*- coding: utf-8 -*-
 """Q3 du protocole : qualite des fronts de Pareto du module 2.
 Usage : python experimentation/exp_module2.py"""
 from __future__ import annotations
 
 import json
+import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
-
-from commun import GRAINES, NB_PROCESSUS, RACINE, RESULTATS, ecrire_csv, fr, sauver_machine, table_md
+from commun import (
+    GRAINES,
+    NB_PROCESSUS,
+    RACINE,
+    RESULTATS,
+    ecrire_csv,
+    fr,
+    sauver_machine,
+    table_md,
+)
 
 LIMITE = 60
 LIMITE_EPS = 600
@@ -45,24 +53,29 @@ def instances():
     return out
 
 
-def hv_relatif(points, ref):
-    """Hypervolume du front rapporte a celui de la reference, normalise sur l'ideal / nadir de la
-    reference, point de reference (1,1 ; 1,1)."""
-    import module2_tournees as m2
+def _normaliseur(ref):
+    """Normalisation sur l'ideal / nadir du front de reference."""
     R = np.asarray(ref, float)
     lo, hi = R.min(axis=0), R.max(axis=0)
     e = np.where(hi - lo > 1e-12, hi - lo, 1.0)
-    n = lambda P: [tuple((np.asarray(p) - lo) / e) for p in P]
-    hr = m2.hypervolume(n(R), (1.1, 1.1))
-    return m2.hypervolume(n(points), (1.1, 1.1)) / hr if hr > 0 else 1.0
+
+    def norm(points):
+        return [tuple((np.asarray(p) - lo) / e) for p in points]
+    return norm
+
+
+def hv_relatif(points, ref):
+    """Hypervolume du front rapporte a celui de la reference (espace normalise, point (1,1 ; 1,1))."""
+    import module2_tournees as m2
+    norm = _normaliseur(ref)
+    hr = m2.hypervolume(norm(ref), (1.1, 1.1))
+    return m2.hypervolume(norm(points), (1.1, 1.1)) / hr if hr > 0 else 1.0
 
 
 def igd(points, ref):
     import module2_tournees as m2
-    R = np.asarray(ref, float)
-    lo, hi = R.min(axis=0), R.max(axis=0)
-    e = np.where(hi - lo > 1e-12, hi - lo, 1.0)
-    return m2.igd([tuple((np.asarray(p) - lo) / e) for p in points], [tuple((r - lo) / e) for r in R])
+    norm = _normaliseur(ref)
+    return m2.igd(norm(points), norm(ref))
 
 
 _CACHE = {}
@@ -81,7 +94,6 @@ def tache(args):
 
 
 def main():
-    import module2_tournees as m2
     sauver_machine()
     noms = list(instances())
     taches = [(nom, "eps", 0) for nom in noms]  # les plus longues d'abord
@@ -91,7 +103,13 @@ def main():
         runs = list(ex.map(tache, taches))
     print(f"{len(runs)} executions en {time.time() - t0:.0f} s", flush=True)
     (RESULTATS / "module2_fronts.json").write_text(json.dumps(runs), encoding="utf-8")
+    analyser(runs, noms)
 
+
+def analyser(runs, noms):
+    """Front de reference de chaque instance, indicateurs de chaque execution, CSV, synthese et figures.
+    Reference : front exact de l'epsilon-contrainte s'il est complet, sinon union non dominee."""
+    import module2_tournees as m2
     lignes, refs = [], {}
     for nom in noms:
         rs = [r for r in runs if r["instance"] == nom]
@@ -185,32 +203,11 @@ def figures(lignes, noms, refs, runs):
 
 def depuis_fichiers():
     """Regenere synthese et figures depuis module2_fronts.json (sans recalcul)."""
-    import json as _json
-    import module2_tournees as m2
-    runs = _json.loads((RESULTATS / "module2_fronts.json").read_text(encoding="utf-8"))
+    runs = json.loads((RESULTATS / "module2_fronts.json").read_text(encoding="utf-8"))
     for r in runs:
         r["front"] = [tuple(p) for p in r["front"]]
-    noms = list(dict.fromkeys(r["instance"] for r in runs))
-    lignes, refs = [], {}
-    for nom in noms:
-        rs = [r for r in runs if r["instance"] == nom]
-        eps = next(r for r in rs if r["methode"] == "eps")
-        if eps["complet"]:
-            ref, type_ref = eps["front"], "exact"
-        else:
-            union = [p for r in rs for p in r["front"]]
-            ref, type_ref = [union[i] for i in m2.non_domines(union)], "union"
-        refs[nom] = (ref, type_ref)
-        for r in rs:
-            trouves = sum(1 for q in ref if any(abs(q[0] - p[0]) < 1e-6 and abs(q[1] - p[1]) < 1e-6 for p in r["front"]))
-            lignes.append({"instance": nom, "n": r["n"], "methode": r["methode"], "graine": r["graine"],
-                           "reference": type_ref, "points_reference": len(ref), "points": len(r["front"]),
-                           "hv_relatif": hv_relatif(r["front"], ref), "igd": igd(r["front"], ref),
-                           "part_reference_trouvee": trouves / len(ref), "temps_s": r["temps_s"], "complet": r["complet"]})
-    ecrire_csv(RESULTATS / "module2_runs.csv", lignes)
-    rediger(lignes, noms, refs, runs)
+    analyser(runs, list(dict.fromkeys(r["instance"] for r in runs)))
 
 
 if __name__ == "__main__":
-    import sys
     depuis_fichiers() if "--rediger" in sys.argv else main()

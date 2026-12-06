@@ -1,11 +1,9 @@
-# -*- coding: utf-8 -*-
 """API du tableau de bord 2 (Module 2 · Tournées). Toutes les routes commencent par /api/m2."""
 from __future__ import annotations
 
-import json
+import threading
 import time
 import uuid
-import threading
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -19,13 +17,22 @@ routeur = APIRouter(prefix="/api/m2")
 JOBS_M2: dict = {}
 
 
-def _scenario(scenario: str) -> dict:
+def _lire(fonction, scenario: str) -> dict:
+    """Lit un scénario ou un plan ; traduit les erreurs en réponses HTTP 422 / 404."""
     try:
-        return tr.lire_scenario(scenario)
+        return fonction(scenario)
     except tr.ScenarioInvalide as e:
         raise HTTPException(422, str(e)) from None
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from None
+
+
+def _scenario(scenario: str) -> dict:
+    return _lire(tr.lire_scenario, scenario)
+
+
+def _plan(scenario: str) -> dict:
+    return _lire(tr.lire_plan, scenario)
 
 
 @routeur.get("/methodes")
@@ -203,22 +210,12 @@ def plans():
 
 @routeur.get("/plan/{scenario}")
 def lire_plan(scenario: str):
-    try:
-        return tr.lire_plan(scenario)
-    except tr.ScenarioInvalide as e:
-        raise HTTPException(422, str(e)) from None
-    except FileNotFoundError as e:
-        raise HTTPException(404, str(e)) from None
+    return _plan(scenario)
 
 
 @routeur.get("/plan/{scenario}/export")
 def exporter(scenario: str, format: str = "csv"):
-    try:
-        p = tr.lire_plan(scenario)
-    except tr.ScenarioInvalide as e:
-        raise HTTPException(422, str(e)) from None
-    except FileNotFoundError as e:
-        raise HTTPException(404, str(e)) from None
+    p = _plan(scenario)
     nom = f"plan_{scenario}".replace("~", "-")
     if format == "xlsx":
         return Response(tr.export_xlsx(p), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -236,12 +233,10 @@ class DemandeRetour(BaseModel):
 @routeur.post("/retour")
 def retour(d: DemandeRetour):
     """Bonus §5 : crée une instance du module 1 aux coûts de transport corrigés par les tournées."""
+    p = _plan(d.scenario)
     try:
-        p = tr.lire_plan(d.scenario)
         ident, _ = tr.instance_corrigee(p)
-    except tr.ScenarioInvalide as e:
-        raise HTTPException(422, str(e)) from None
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from None
-    facteurs = {l["entrepot"]: l["ratio_retour"] for l in p["tournees"]}
+    facteurs = {t["entrepot"]: t["ratio_retour"] for t in p["tournees"]}
     return {"instance": ident, "facteurs": facteurs}

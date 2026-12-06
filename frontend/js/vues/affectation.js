@@ -2,6 +2,7 @@
 import { S, $, $$, api, changer, nf, pct, sec, esc, essayer, toast, carte, couleur, iconeEntrepot, css, etatCapacite,
   blocCalcul, sv, etendre, graduations, MODELES, plural } from '../core.js';
 import { rafraichir as rafraichirClasseur } from './classeur.js';
+import { reinitM1 } from './donnees.js';
 
 let el, ctx, map, calc, minuteur = null;
 const FAMILLES = [['exacte', 'Exactes'], ['heuristique', 'Heuristiques'], ['metaheuristique', 'Métaheuristiques']];
@@ -69,8 +70,8 @@ export function recolorer() { if (S.aff) dessinerCarte(); dessinerConvergence();
 // ---------------------------------------------------------------- lancement et suivi
 async function lancer() {
   if (!S.inst || !S.choisies.length) return;
-  S.jobs = {}; S.comp = null; S.choix = null; S.aff = null; S.base = null; S.ind = null; S.valide = false;
-  for (const k of Object.keys(S.methodes).filter((k) => S.choisies.includes(k) && S.methodes[k].pret)) {
+  reinitM1();
+  for (const k of Object.keys(S.methodes).filter((k) => S.choisies.includes(k))) {
     const r = await essayer(() => api(`/api/calcul/${k}`, { json: { instance: S.inst.id, modele: S.modele, limite_temps: S.limite, graine: S.graine } }),
       `${nomM(k)} :`);
     if (r) S.jobs[k] = { job_id: r.job_id, etat: 'en_attente', phase: 'En attente', fraction: 0, ecoule: 0 };
@@ -158,11 +159,11 @@ function majMethodes() {
   if (box.dataset.ok === String(Object.keys(S.methodes).length)) { $$('input', box).forEach((i) => { i.checked = S.choisies.includes(i.value); }); return; }
   box.dataset.ok = String(Object.keys(S.methodes).length);
   box.innerHTML = FAMILLES.map(([f, lib]) => `<div class="fam"><span class="lab">${lib}</span>${Object.entries(S.methodes).filter(([, m]) => m.famille === f).map(([k, m]) => `
-    <label class="meth" for="m-${k}"><input type="checkbox" name="meth" id="m-${k}" value="${k}" ${S.choisies.includes(k) ? 'checked' : ''} ${m.pret ? '' : 'disabled'}>
+    <label class="meth" for="m-${k}"><input type="checkbox" name="meth" id="m-${k}" value="${k}" ${S.choisies.includes(k) ? 'checked' : ''}>
       <span class="n">${esc(m.num)}</span><span><b>${esc(m.nom)}</b><small>${esc(m.ref)}${m.stochastique ? ' · stochastique' : ''}</small></span></label>`).join('')}</div>`).join('');
 }
 function majLancer() {
-  const n = S.choisies.filter((k) => S.methodes[k]?.pret).length;
+  const n = S.choisies.filter((k) => S.methodes[k]).length;
   const occupe = actifs().length > 0;
   const primaire = !S.comp;
   $('#a-lancer-zone', el).innerHTML = `<button class="${primaire ? 'go' : 'btn'}" type="button" id="a-lancer" ${!S.inst || !n || occupe ? 'disabled' : ''}>

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Q4 du protocole : reglage des parametres des recuits (⑤ ⑥) et de NSGA-II.
 Usage : python experimentation/exp_reglage.py"""
 from __future__ import annotations
@@ -7,8 +6,15 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
-
-from commun import NB_PROCESSUS, RACINE, RESULTATS, ecrire_csv, fr, sauver_machine, table_md
+from commun import (
+    NB_PROCESSUS,
+    RACINE,
+    RESULTATS,
+    ecrire_csv,
+    fr,
+    sauver_machine,
+    table_md,
+)
 
 P0 = (0.5, 0.2, 0.05)
 BUDGETS = (500, 2000, 5000)
@@ -67,8 +73,9 @@ def main():
     ecrire_csv(RESULTATS / "reglage_recuits.csv", rec)
 
     # hypervolume relatif de chaque front NSGA-II, rapporte a l'union de toutes les executions
-    import module2_tournees as m2
     from exp_module2 import hv_relatif
+
+    import module2_tournees as m2
     lignes_n = []
     for nom in ("kroAB25", "TN-L-E01"):
         runs = [r for r in nsg if r["instance"] == nom]

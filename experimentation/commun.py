@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Outils communs aux scripts d'experimentation."""
 from __future__ import annotations
 
@@ -21,7 +20,9 @@ GRAINES = list(range(10))
 
 
 def machine() -> dict:
-    import numpy, scipy, pulp
+    import numpy
+    import pulp
+    import scipy
     return {"date": datetime.now().isoformat(timespec="seconds"), "os": platform.platform(),
             "processeur": platform.processor(), "coeurs_logiques": os.cpu_count(), "processus_paralleles": NB_PROCESSUS,
             "python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__,

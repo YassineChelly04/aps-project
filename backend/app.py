@@ -1,5 +1,4 @@
-# -*- coding: utf-8 -*-
-"""API du tableau de bord 1 (Module 1 · Distribution).  Lancement :  uvicorn backend.app:app"""
+"""API du tableau de bord 1 (Module 1 · Distribution) et service du frontend. Lancement : uvicorn backend.app:app"""
 from __future__ import annotations
 
 import json
@@ -17,8 +16,9 @@ from . import donnees, tournees
 from .api_module2 import routeur as routeur_m2
 from .donnees import RACINE, FormatInvalide
 from .indicateurs import comparer, ecart, evaluer, resume
-from .methodes import METHODES, PHASES, ArretSansSolution, MethodeIndisponible, resoudre, tuer_solveurs
-from .travaux import EXECUTEUR as _executeur, VERROU as _verrou
+from .methodes import METHODES, PHASES, ArretSansSolution, resoudre, tuer_solveurs
+from .travaux import EXECUTEUR as _executeur
+from .travaux import VERROU as _verrou
 
 DOSSIER_SORTIES = RACINE / "sorties"
 FRONTEND = RACINE / "frontend"
@@ -26,8 +26,7 @@ FRONTEND = RACINE / "frontend"
 app = FastAPI(title="Sijar · Planification de la distribution et des tournées")
 app.include_router(routeur_m2)
 INSTANCES: dict = {}           # id -> DonneesInstance
-JOBS: dict = {}                # job_id -> etat
-# Un seul calcul a la fois (file partagee avec le module 2, backend/travaux.py).
+JOBS: dict = {}                # job_id -> etat ; un seul calcul a la fois (file partagee, backend/travaux.py)
 
 
 def _instance(ident: str):
@@ -118,8 +117,6 @@ def _executer(job_id: str):
 def lancer(cle: str, demande: DemandeCalcul):
     if cle not in METHODES:
         raise HTTPException(404, f"Méthode inconnue : {cle}")
-    if not METHODES[cle]["pret"]:
-        raise HTTPException(409, str(MethodeIndisponible(f"{METHODES[cle]['num']} {METHODES[cle]['nom']} : jalon ultérieur.")))
     _instance(demande.instance)
     job_id = uuid.uuid4().hex[:12]
     with _verrou:

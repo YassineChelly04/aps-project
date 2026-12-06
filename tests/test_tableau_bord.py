@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Tests du tableau de bord 1 (SPEC §10.6) sur TN-S-g1-r135 : une regle de lecture automatique
 et un indicateur par test, recalcules independamment a partir du fichier brut."""
 import json
@@ -8,8 +7,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import donnees, indicateurs as ind
 import backend.app as app_module
+from backend import donnees
+from backend import indicateurs as ind
 from backend.app import app
 
 ID_S = "TN-S-g1-r135"
@@ -170,7 +170,10 @@ def test_titres_conclusion(di, ref_ssc):
     from backend.methodes import METHODES
     _, a = ref_ssc
     e = ind.evaluer(di, a, "sscflp")
-    ex = lambda t, i=e, p=True: {"temps_s": t, "indicateurs": i, "optimal_prouve": p}
+
+    def ex(t, i=e, p=True):
+        return {"temps_s": t, "indicateurs": i, "optimal_prouve": p}
+
     un = ind.comparer(di, {"cs": ex(1.0)}, METHODES)
     assert un["titre"].startswith("① Cut-and-solve trouve l’optimum")
     assert f"sur {di.m}" in un["titre"]
@@ -254,7 +257,7 @@ def test_api_methode_inconnue(client):
 
 def test_api_validation(client, di, ref_ssc):
     client.post("/api/instance", json={"exemple": "S"})
-    r, a = ref_ssc
+    r, _a = ref_ssc
     aff = dict(r["affectation"])
     # Ajustement qui dépasse une capacité : tout sur le premier entrepôt -> validation refusée
     tout = {k: di.entrepots[0]["id"] for k in aff}

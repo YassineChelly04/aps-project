@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Les tests ecrivent leurs fichiers d'echange, plans, cache et instances corrigees dans un
 dossier temporaire : le dossier sorties/ du projet n'est jamais modifie par pytest."""
 import shutil
@@ -6,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 import backend.app as app_module
-import backend.tournees as tournees
+from backend import tournees
 
 _TMP = Path(tempfile.mkdtemp(prefix="aps_sorties_"))
 app_module.DOSSIER_SORTIES = _TMP

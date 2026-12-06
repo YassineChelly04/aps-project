@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Tests des methodes ③ a ⑥ du module 1 (heuristiques et metaheuristiques)."""
 import numpy as np
 import pytest
@@ -29,8 +28,7 @@ def test_exemple_du_document(cle):
 
 @pytest.fixture(scope="module")
 def inst_s():
-    di = donnees.charger_fichier(donnees.chemin_exemple("S"))
-    return di
+    return donnees.charger_fichier(donnees.chemin_exemple("S"))
 
 
 @pytest.mark.parametrize("modele", ["gap", "sscflp"])
@@ -79,5 +77,5 @@ def test_arret_rend_une_solution(inst_s):
 def test_mip_restreint_respecte_les_variables_permises():
     ex = m1.example_instance()
     permis = np.array([[True, True, False], [False, True, True]])
-    a, v, opt = mh.mip_restreint(ex.c, ex.d, ex.s, ex.f, permis, 10)
+    a, _v, opt = mh.mip_restreint(ex.c, ex.d, ex.s, ex.f, permis, 10)
     assert opt and a[0] == 0 and a[2] == 1

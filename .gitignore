@@ -7,3 +7,4 @@ sorties/*.json
 sorties/cache_tournees/
 sorties/plans/
 sorties/instances_corrigees/
+.ruff_cache/

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Projet APS - Module 2 : tournee de chaque entrepot, TSP bi-objectif (distance, temps).
 
@@ -69,7 +68,7 @@ def matrices(ids, lat, lon, graine=2026):
     D = FACTEUR_ROUTE * haversine(lat[:, None], lon[:, None], lat[None, :], lon[None, :])
     V = np.full_like(D, VITESSES[-1][1])
     for borne, v in reversed(VITESSES):
-        V[D < borne] = v
+        V[borne > D] = v
     cong = np.ones_like(D)
     for i in range(k):
         for j in range(i + 1, k):
@@ -165,7 +164,10 @@ def indicateurs_fronts(fronts):
     R = np.asarray([tous[i] for i in ref_idx], float)
     ideal, nadir = R.min(axis=0), R.max(axis=0)
     ech = np.where(nadir - ideal > 1e-12, nadir - ideal, 1.0)
-    norm = lambda pts: [tuple((np.asarray(p) - ideal) / ech) for p in pts]
+
+    def norm(pts):
+        return [tuple((np.asarray(p) - ideal) / ech) for p in pts]
+
     Rn = norm(R)
     hv_ref = hypervolume(Rn, (1.1, 1.1))
     out = {}
@@ -437,17 +439,18 @@ def nsga2(D, T, taille_pop=100, generations=1000, p_croisement=0.9, p_mutation=0
     archiver(P, F)
     rang = _tri_non_domine(F)
     cd = _distance_encombrement(F)
+
+    def tournoi():
+        """Tournoi binaire sur la population courante (P, rang, cd sont relus a chaque appel)."""
+        a, b = rng.integers(len(P), size=2)
+        if rang[a] != rang[b]:
+            return a if rang[a] < rang[b] else b
+        return a if cd[a] >= cd[b] else b
+
     g = 0
     for g in range(generations):
         if suivi.fini():
             break
-
-        def tournoi():
-            a, b = rng.integers(len(P), size=2)
-            if rang[a] != rang[b]:
-                return a if rang[a] < rang[b] else b
-            return a if cd[a] >= cd[b] else b
-
         enfants = []
         while len(enfants) < taille_pop:
             p1, p2 = P[tournoi()], P[tournoi()]
@@ -536,7 +539,7 @@ def pareto_local_search(D, T, seed=0, time_limit=60, profondeur_max=6, nb_amorce
         W = lam * D / r1 + (1 - lam) * T / r2
         _ajouter(archive, _sol(recherche_locale(plus_proche_voisin(W), W), D, T))
     supportees = sorted(archive, key=lambda s: s["f1"])
-    for u, v in zip(supportees[:-1], supportees[1:]):
+    for u, v in zip(supportees[:-1], supportees[1:], strict=True):
         dicho(u, v, 0)
     nb_supportees = len(archive)
     suivi.signale(0.2)

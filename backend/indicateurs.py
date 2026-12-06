@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""Chiffres cles, lecture automatique (§6) et indicateurs du tableau de bord 1 (§7).
-Reproduit les regles de renderVals() de la maquette."""
+"""Chiffres cles, lecture automatique (§6) et indicateurs du tableau de bord 1 (§7)."""
 from __future__ import annotations
 
 import numpy as np
@@ -143,7 +141,9 @@ def ecart(cout: float, meilleur: float) -> float:
 def comparer(di: DonneesInstance, resultats: dict, methodes: dict) -> dict:
     """resultats : {cle: {"temps_s", "indicateurs"}} des methodes terminees (meme modele).
     Renvoie le titre-conclusion, le sous-titre et les lignes du tableau (6 methodes)."""
-    nom = lambda k: f"{methodes[k]['num']} {methodes[k]['nom']}"
+    def nom(k):
+        return f"{methodes[k]['num']} {methodes[k]['nom']}"
+
     dk = [k for k in methodes if k in resultats]
     if not dk:
         return {"titre": "", "sous_titre": "", "lignes": []}
@@ -166,7 +166,7 @@ def comparer(di: DonneesInstance, resultats: dict, methodes: dict) -> dict:
         verbe = "trouve l’optimum" if prouve[k] else "propose"
         titre = f"{nom(k)} {verbe} : {nf(best)} TND/semaine avec {o} entrepôt{'s' if o > 1 else ''} sur {di.m}"
     ref = resultats[min(dk, key=lambda k: cout[k])]["indicateurs"]
-    restants = [methodes[k]["num"] for k in methodes if k not in resultats and methodes[k]["pret"]]
+    restants = [methodes[k]["num"] for k in methodes if k not in resultats]
     sous_titre = (f"Taux d’utilisation {pct(ref['taux_utilisation'], 0)}, distance moyenne magasin–entrepôt "
                   f"{nf(ref['distance_moyenne'], 1)} km."
                   + (f" Méthodes non lancées : {' '.join(restants)}." if restants else " Les six méthodes ont été lancées."))
@@ -189,7 +189,7 @@ def comparer(di: DonneesInstance, resultats: dict, methodes: dict) -> dict:
                                    else "sans garantie")
                          + (f" · graine {r['graine']}" if r.get("graine") is not None else ""))
         else:
-            ligne.update(cout="non lancé" if mt["pret"] else "jalon ultérieur", cout_gras=False, temps="—",
+            ligne.update(cout="non lancé", cout_gras=False, temps="—",
                          temps_gras=False, ecart="—", ouverts="—", utilisation="—", distance="—")
         lignes.append(ligne)
     return {"titre": titre, "sous_titre": sous_titre, "lignes": lignes, "meilleur_cout": best}

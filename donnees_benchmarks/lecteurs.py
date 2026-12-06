@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Lecteurs des benchmarks (source A du cahier des charges) et solutions de reference.
 
 OR-Library (Beasley 1990), localisation avec capacites « cap41 ... cap134 » :
@@ -30,7 +29,6 @@ if str(RACINE) not in sys.path:
 import module1_methods as m1  # noqa: E402
 
 ORLIB = ICI / "orlib"
-TSPLIB = ICI / "tsplib"
 FICHIER_REFERENCES = ORLIB / "references_sscflp.json"
 
 

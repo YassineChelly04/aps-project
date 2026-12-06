@@ -3,10 +3,10 @@ import { S, $, $$, api, changer, nf, pct, hm, sec, esc, essayer, toast, carte, c
   etatCapacite, blocCalcul, sv, etendre, graduations, plural } from '../core.js';
 
 let el, ctx, map, calc, minuteur = null, enVol = false;
-export const STYLE = {
+const STYLE = {
   ws: { c: '--bleu', f: 'rond' }, nsga: { c: '--ocre', f: 'triangle' }, pls: { c: '--e5', f: 'losange' }, eps: { c: '--encre', f: 'carre' },
 };
-export function forme(svg, f, x, y, c, r = 5) {
+function forme(svg, f, x, y, c, r = 5) {
   if (f === 'rond') return sv('circle', { cx: x, cy: y, r: r - 0.8, style: `fill:var(${c})` }, svg);
   if (f === 'triangle') return sv('path', { d: `M${x} ${y - r - 0.5} L${x + r} ${y + r - 1} L${x - r} ${y + r - 1} Z`, style: `fill:var(${c})` }, svg);
   if (f === 'losange') return sv('path', { d: `M${x} ${y - r} L${x + r} ${y} L${x} ${y + r} L${x - r} ${y} Z`, style: `fill:var(${c})` }, svg);
@@ -134,7 +134,7 @@ async function suivre() {
 
 // ---------------------------------------------------------------- données d'un entrepôt
 const service = (n) => S.m2.service * n;
-export function points(e) {
+function points(e) {
   const out = [];
   for (const k of Object.keys(e.resultats)) e.resultats[k].solutions.forEach((s, i) => out.push({ k, i, d: s.distance_km, t: s.temps_min + service(e.n), c: s.temps_min, seq: s.sequence }));
   return out;
@@ -166,7 +166,7 @@ function appliquerPoids(seulementVides = false) {
   majResultats();
 }
 const entCourant = () => S.m2.res?.entrepots.find((e) => e.entrepot === S.m2.cur) || S.m2.res?.entrepots[0];
-export function solutionChoisie(e) {
+function solutionChoisie(e) {
   const s = S.m2.sel[e.entrepot];
   const sol = s && e.resultats[s.k]?.solutions[s.i];
   return sol ? { k: s.k, i: s.i, d: sol.distance_km, c: sol.temps_min, t: sol.temps_min + service(e.n), seq: sol.sequence } : null;

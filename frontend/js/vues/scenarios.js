@@ -1,5 +1,5 @@
 // Station 06 · Comparaison des scénarios enregistrés, et retour vers le module 1 (coûts corrigés par les tournées).
-import { S, $, $$, api, changer, nf, pct, hm, esc, essayer, toast } from '../core.js';
+import { S, $, api, changer, nf, hm, esc, essayer, toast } from '../core.js';
 import { ouvrirPlan } from './plan.js';
 import { chargerParId } from './donnees.js';
 

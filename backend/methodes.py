@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
 """Interface commune des methodes (§3). Les methodes ① et ② de module1_methods.py sont
 enveloppees, pas reecrites : leur journal (_log) est intercepte pour remonter la phase
 courante et la trace (temps, meilleur cout) necessaire a l'integrale primale."""
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import re
@@ -20,22 +20,21 @@ from .indicateurs import evaluer
 
 if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
-import module1_methods as m1  # noqa: E402
 import module1_heuristiques as mh  # noqa: E402
+import module1_methods as m1  # noqa: E402
 
 METHODES = {
     "cs": {"num": "①", "nom": "Cut-and-solve", "ref": "Gadegaard, Klose & Nielsen (2018)", "famille": "exacte",
-           "pret": True, "stochastique": False},
-    "bp": {"num": "②", "nom": "Branch-and-price", "ref": "Ryu & Park (2021)", "famille": "exacte",
-           "pret": True, "stochastique": False},
+           "stochastique": False},
+    "bp": {"num": "②", "nom": "Branch-and-price", "ref": "Ryu & Park (2021)", "famille": "exacte", "stochastique": False},
     "h1": {"num": "③", "nom": "Matheuristique à grands voisinages", "ref": "Regret + échanges, puis LNS à réparation MIP (Shaw 1998 ; Pisinger & Ropke 2010)",
-           "famille": "heuristique", "pret": True, "stochastique": True},
+           "famille": "heuristique", "stochastique": True},
     "h2": {"num": "④", "nom": "Kernel Search", "ref": "Angelelli, Mansini & Speranza (2010) ; Guastaroba & Speranza (2014)",
-           "famille": "heuristique", "pret": True, "stochastique": False},
+           "famille": "heuristique", "stochastique": False},
     "m1": {"num": "⑤", "nom": "Recuit simulé · pénalité", "ref": "Kirkpatrick et al. (1983) ; capacités pénalisées",
-           "famille": "metaheuristique", "pret": True, "stochastique": True},
+           "famille": "metaheuristique", "stochastique": True},
     "m2": {"num": "⑥", "nom": "Recuit multi-voisinages · réparation", "ref": "Principe de Ceschia & Schaerf ; capacités réparées",
-           "famille": "metaheuristique", "pret": True, "stochastique": True},
+           "famille": "metaheuristique", "stochastique": True},
 }
 PHASES = {
     "cs": ["Plans coupants", "Branchement local", "Problème épars / dense", "Fermeture de l’écart"],
@@ -54,10 +53,6 @@ _REGLES = {
 }
 
 
-class MethodeIndisponible(RuntimeError):
-    pass
-
-
 # ----------------------------------------------------------------------------- interception du journal
 _local = threading.local()
 _log_original = m1._log
@@ -66,8 +61,9 @@ _log_original = m1._log
 def _log_intercepte(verbose, *args):
     ecoute = getattr(_local, "ecoute", None)
     if ecoute is None:
-        return _log_original(verbose, *args)
-    ecoute(" ".join(str(a) for a in args))
+        _log_original(verbose, *args)
+    else:
+        ecoute(" ".join(str(a) for a in args))
 
 
 m1._log = _log_intercepte
@@ -134,10 +130,8 @@ def tuer_solveurs():
                            creationflags=subprocess.CREATE_NO_WINDOW)
     else:
         for p in pids or []:
-            try:
+            with contextlib.suppress(OSError):
                 os.kill(p, signal.SIGKILL)
-            except OSError:
-                pass
 
 
 class ArretSansSolution(RuntimeError):
@@ -156,8 +150,6 @@ def resoudre(cle, instance: DonneesInstance, modele, limite_temps, graine=0, pro
     arret : threading.Event ; s'il est leve, la methode s'interrompt et rend sa meilleure solution."""
     if cle not in METHODES:
         raise KeyError(f"Méthode inconnue : {cle}")
-    if not METHODES[cle]["pret"]:
-        raise MethodeIndisponible(f"{METHODES[cle]['num']} {METHODES[cle]['nom']} : jalon ultérieur, pas encore implémentée.")
     if modele not in ("gap", "sscflp"):
         raise ValueError("modele doit valoir 'gap' ou 'sscflp'")
     phases = PHASES[cle]

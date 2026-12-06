@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Classeur Excel d'échange (§5) : sortie du module 1 en .xlsx, relecture par le module 2,
 modification manuelle dans Excel -> scénario dérivé, contrôle des capacités."""
 import io
@@ -7,7 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
-from backend import classeur as cl, donnees, tournees as tr
+from backend import classeur as cl
+from backend import donnees
+from backend import tournees as tr
 from backend.app import app
 
 ID_S = "TN-S-g1-r135"
@@ -55,7 +56,7 @@ def test_feuilles_apercu(client, scenario_s):
     f = r["feuilles"]
     assert len(f[cl.F_AFF]) == 21 and f[cl.F_AFF][0] == cl.COLS_AFF
     sc = tr.lire_scenario(scenario_s)
-    total = dict((l[0], l[1]) for l in f[cl.F_SCN][1:])["cout_total"]
+    total = {l[0]: l[1] for l in f[cl.F_SCN][1:]}["cout_total"]
     assert total == pytest.approx(sc["cout_total"], abs=0.05)
 
 
@@ -89,8 +90,10 @@ def test_classeur_modifie_donne_un_scenario_derive(client, scenario_s):
     attendu = sc["cout_total"] - mag["couts"][mag["entrepot"]] + mag["couts"][vers]
     assert nv["cout_total"] == pytest.approx(attendu, abs=0.05)
     # signatures : seuls les deux entrepôts touchés changent (le cache du module 2 garde les autres)
-    sig = lambda s: {p["entrepot"]["id"]: p["signature"] for p in tr.sous_problemes(s)}
-    a, b = sig(sc), sig(nv)
+    def signatures(s):
+        return {p["entrepot"]["id"]: p["signature"] for p in tr.sous_problemes(s)}
+
+    a, b = signatures(sc), signatures(nv)
     assert {k for k in a if a[k] != b.get(k)} == {mag["entrepot"], vers}
 
 

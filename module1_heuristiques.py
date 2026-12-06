@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Projet APS - Module 1 : heuristiques et metaheuristiques pour l'affectation magasins -> entrepots.
 
@@ -98,23 +97,30 @@ def mip_restreint(C, d, s, f, permis, time_limit, cutoff=None, au_moins_un=None,
     blocs, bas, haut = [], [], []
     # chaque magasin servi une fois
     blocs.append(sparse.csr_matrix((np.ones(K), (J, k)), shape=(n, nv)))
-    bas.append(np.ones(n)); haut.append(np.ones(n))
+    bas.append(np.ones(n))
+    haut.append(np.ones(n))
     # capacite : sum_j d_j x_ij - s_i y_i <= 0
     A = sparse.csr_matrix((np.concatenate([d[J], -s]), (np.concatenate([I, np.arange(m)]),
                                                          np.concatenate([k, K + np.arange(m)]))), shape=(m, nv))
-    blocs.append(A); bas.append(np.full(m, -np.inf)); haut.append(np.zeros(m))
+    blocs.append(A)
+    bas.append(np.full(m, -np.inf))
+    haut.append(np.zeros(m))
     # x_ij <= y_i (forme forte)
     blocs.append(sparse.csr_matrix((np.concatenate([np.ones(K), -np.ones(K)]),
                                     (np.concatenate([k, k]), np.concatenate([k, K + I]))), shape=(K, nv)))
-    bas.append(np.full(K, -np.inf)); haut.append(np.zeros(K))
+    bas.append(np.full(K, -np.inf))
+    haut.append(np.zeros(K))
     if cutoff is not None and math.isfinite(cutoff):
-        blocs.append(sparse.csr_matrix(cout[None, :])); bas.append([-np.inf]); haut.append([cutoff])
+        blocs.append(sparse.csr_matrix(cout[None, :]))
+        bas.append([-np.inf])
+        haut.append([cutoff])
     if au_moins_un is not None:
         sel = au_moins_un[I, J]
         if not sel.any():
             return None, math.inf, False
         blocs.append(sparse.csr_matrix((np.ones(int(sel.sum())), (np.zeros(int(sel.sum()), int), k[sel])), shape=(1, nv)))
-        bas.append([1.0]); haut.append([np.inf])
+        bas.append([1.0])
+        haut.append([np.inf])
     cons = LinearConstraint(sparse.vstack(blocs).tocsr(), np.concatenate(bas), np.concatenate(haut))
     res = milp(cout, constraints=cons, integrality=np.ones(nv), bounds=Bounds(0, 1),
                options={"time_limit": max(0.05, float(time_limit)), "mip_rel_gap": rel_gap, "disp": False})
@@ -311,7 +317,7 @@ def kernel_search(inst, time_limit=60, nb_paquets=8, taille_paquet=None, temps_n
     nom, obj = "Kernel Search", _objectif(inst)
 
     suivi.signale(0, 0.0)
-    zlp, X, Y, rc = relaxation_lineaire(inst)
+    zlp, X, _Y, rc = relaxation_lineaire(inst)
     if X is None:
         raise RuntimeError("Relaxation lineaire infaisable : capacite totale insuffisante.")
     a0 = solution_initiale(inst)
@@ -322,7 +328,7 @@ def kernel_search(inst, time_limit=60, nb_paquets=8, taille_paquet=None, temps_n
     trace = [(suivi.ecoule(), best)] if a is not None else []
     suivi.signale(1, 0.0, best if a is not None else None)
 
-    a1, v1, _ = mip_restreint(C, d, s, f, noyau, max(0.2, temps_noyau_frac * suivi.reste()), cutoff=best)
+    a1, _, _ = mip_restreint(C, d, s, f, noyau, max(0.2, temps_noyau_frac * suivi.reste()), cutoff=best)
     if a1 is not None and _cout(inst, a1) < best - 1e-6:
         a, best = a1, _cout(inst, a1)
         trace.append((suivi.ecoule(), best))
@@ -340,7 +346,7 @@ def kernel_search(inst, time_limit=60, nb_paquets=8, taille_paquet=None, temps_n
         masque_pq[pq] = True
         masque_pq = masque_pq.reshape(m, n)
         tl = max(0.2, suivi.reste() / max(1, len(paquets) - b))
-        ab, vb, _ = mip_restreint(C, d, s, f, noyau | masque_pq, tl, cutoff=best - 1e-6, au_moins_un=masque_pq)
+        ab, _, _ = mip_restreint(C, d, s, f, noyau | masque_pq, tl, cutoff=best - 1e-6, au_moins_un=masque_pq)
         if ab is not None and _cout(inst, ab) < best - 1e-6:
             a, best = ab, _cout(inst, ab)
             utilises = masque_pq[ab, np.arange(n)]
@@ -388,8 +394,10 @@ class _Etat:
         dj = self.d[j]
         self.cout += dc
         self.exces += de
-        self.load[i] += dj; self.load[i0] -= dj
-        self.cnt[i] += 1; self.cnt[i0] -= 1
+        self.load[i] += dj
+        self.load[i0] -= dj
+        self.cnt[i] += 1
+        self.cnt[i0] -= 1
         self.a[j] = i
 
     def delta_deplacer(self, j, i):
@@ -529,8 +537,8 @@ def _recuit(E, tirer, cout_de, suivi, N, alpha, p0, t_final_frac, rnd, realisabl
             if E.cout < best - 1e-9 and realisable():
                 best, best_a = E.cout, list(E.a)
                 trace.append((suivi.ecoule(), best))
-    stats = dict(T0=T0, alpha=alpha, p0=p0, t_final=T0 * t_final_frac, iterations=N, paliers=nb_paliers,
-                 voisinages={k: {"proposes": u[0], "acceptes": u[1]} for k, u in usage.items()})
+    stats = {"T0": T0, "alpha": alpha, "p0": p0, "t_final": T0 * t_final_frac, "iterations": N, "paliers": nb_paliers,
+                 "voisinages": {k: {"proposes": u[0], "acceptes": u[1]} for k, u in usage.items()}}
     return best_a, best, trace, stats
 
 
