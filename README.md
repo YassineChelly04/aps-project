@@ -13,6 +13,36 @@ tronc, ses magasins sont des branches, les tournées les relient. Deux modules r
 La démarche complète, les choix et leur justification sont expliqués dans
 [DEMARCHE_JALON2.md](DEMARCHE_JALON2.md).
 
+## Captures d'écran
+
+Capturées sur l'instance **TN-S** (3 entrepôts, 20 magasins), après exécution complète du parcours.
+
+**1 · Données** : indicateurs de l'instance, choix du jeu (S / M / L) et du modèle (GAP ou SSCFLP).
+
+![Station 1 · Données](docs/screenshots/01_donnees.png)
+
+**2 · Affectation (tableau de bord 1)** : les six méthodes comparées sur les mêmes indicateurs. Sur TN-S, les
+six méthodes atteignent le même coût optimal (3 278 TND/semaine) ; la barre jaune souligne la meilleure valeur de
+chaque colonne.
+
+![Station 2 · Affectation](docs/screenshots/02_affectation.png)
+
+**3 · Classeur** : sortie du module 1 au format Excel, modifiable puis rechargeable dans l'outil.
+
+![Station 3 · Classeur](docs/screenshots/03_classeur.png)
+
+**4 · Tournées (tableau de bord 2)** : front de Pareto distance / temps par entrepôt, tournée retenue sur la carte.
+
+![Station 4 · Tournées](docs/screenshots/04_tournees.png)
+
+**5 · Plan final** : affectation et tournées dans une même vue, carte du réseau, indicateurs consolidés et exports.
+
+![Station 5 · Plan final](docs/screenshots/05_plan.png)
+
+**6 · Scénarios** : comparaison des plans enregistrés, avec retour vers le module 1 à coûts corrigés.
+
+![Station 6 · Scénarios](docs/screenshots/06_scenarios.png)
+
 ## Lancer la démo
 
 ```
